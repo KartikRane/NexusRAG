@@ -229,3 +229,6 @@ __marimo__/
 !/data/raw/.gitkeep
 /data/processed/*
 !/data/processed/.gitkeep
+
+# Local model artifacts
+/.cache/

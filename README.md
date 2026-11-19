@@ -4,11 +4,11 @@ NexusRAG is an open-source AI engineering project for adaptive agentic
 Retrieval-Augmented Generation (RAG) over technical documents, research papers,
 and software documentation.
 
-**Implemented: Phase 1 foundations and Phase 2 local document ingestion.** The
-package loads PDF, Markdown, and TXT files, normalizes text, creates deterministic
-metadata-rich chunks, and exports JSONL plus an ingestion report. Everything runs
-locally without an LLM, external service, or paid API. Embeddings, search, agents,
-answer generation, evaluation, API, and frontend remain planned.
+**Implemented: Phases 1, 2, and 3A.** NexusRAG ingests local PDF/Markdown/TXT,
+preserves document provenance, generates validated dense sentence embeddings,
+and searches a persistent local Qdrant index. Results are ranked source chunks
+with cosine scores. LLM answer generation, hybrid search, reranking, agents,
+evaluation, API, and frontend remain planned.
 
 ## Problem statement
 
@@ -16,8 +16,8 @@ Technical knowledge is scattered across papers, changing documentation, and
 heterogeneous files. A useful question-answering system needs relevant evidence,
 traceable answers, and explicit handling of retrieval failures. NexusRAG will
 explore these challenges with reproducible processing and evaluation rather than
-unsupported performance claims. Phase 2 establishes the provenance needed for
-future citations; it does not answer questions yet.
+unsupported performance claims. The ingestion layer establishes provenance needed for
+future citations; retrieval selects chunks but does not answer questions.
 
 ## Architecture
 
@@ -30,8 +30,8 @@ flowchart LR
     E --> F[Character chunks + provenance]
     F --> G[chunks.jsonl]
     F --> H[ingestion_report.json]
-    G -. Phase 3 planned .-> I[Embedding generation]
-    I -. Planned .-> J[Vector storage and retrieval]
+    G --> I[Validated dense embeddings]
+    I --> J[Local Qdrant cosine retrieval]
     J -. Planned .-> K[Agent orchestration and grounded answers]
 ```
 
@@ -47,14 +47,16 @@ See [architecture](docs/architecture.md) for system boundaries and
 | pypdf | Page-aware PDF text extraction | Implemented |
 | Pytest, Ruff | Offline tests, linting, formatting | Implemented |
 | LangChain, LangGraph | Integrations and stateful orchestration | Planned |
-| Qdrant | Vector storage and search | Planned |
-| Hugging Face, Sentence Transformers | Embeddings and reranking | Planned |
+| Qdrant Client | Persistent local cosine search | Implemented |
+| Hugging Face, Sentence Transformers | Cached local sentence embeddings | Implemented |
+| CPU PyTorch, NumPy | Inference and vector validation | Implemented |
 | FastAPI, Streamlit | REST API and frontend | Planned |
 | Ragas, Langfuse | Evaluation and observability | Planned |
 | Docker, Docker Compose, GitHub Actions | Deployment and CI | Planned |
 
-Only Pydantic, Pydantic Settings, pypdf, and their dependencies are required at
-runtime. Pytest and Ruff are development dependencies. No model stack is installed.
+Pydantic, Pydantic Settings, pypdf, NumPy, CPU PyTorch, Sentence Transformers,
+Transformers, Hugging Face Hub, and Qdrant Client support the implemented runtime.
+Pytest and Ruff remain development dependencies; uv locks exact versions.
 
 ## Development setup
 
@@ -148,6 +150,57 @@ The CLI reports concise totals and returns `0` on completion (warnings allowed),
 settings, or directory layout. Partial successes are exported when file loading
 fails. Consult the report and logs before consuming partial results.
 
+## Run indexing and semantic search
+
+After ingestion, download/cache the public baseline model and build an index:
+
+```sh
+uv run --locked python -m nexus_rag.embeddings index
+uv run --locked python -m nexus_rag.retrieval search --query "What is retrieval-augmented generation?" --top-k 3
+uv run --locked python -m nexus_rag.retrieval search --query "How do agents work?" --file-type pdf --page-number 1 --json
+```
+
+After caching, add `--offline` to index/search commands. To change the corpus or
+encoding configuration, explicitly use `index --rebuild` or a new `--collection`.
+Rebuilds create fresh snapshots and retain old collections. Incomplete builds
+and stale corpus/configuration are rejected during search.
+
+The initial model is `sentence-transformers/all-MiniLM-L6-v2`: 384-dimensional,
+L2-normalized vectors, CPU default, effective limit 256 word pieces including
+special tokens. Every document/query is tokenized without truncation before
+embedding. Oversized chunks fail with IDs and re-ingestion instructions; reducing
+character size is not a guaranteed token bound.
+
+The same encoder configuration is used for queries and documents. Qdrant stores
+full original chunk payloads with deterministic UUIDv5 point IDs. Cosine scores
+are similarities, not confidence probabilities. Filters include source, file
+type, and PDF page; optional `--score-threshold` and default top-K 5 are supported.
+
+Indexing writes `data/processed/indexing_report.json`; the default database is
+`data/processed/qdrant`, and model artifacts use `.cache/nexus_rag/models`.
+Generated files/cache/database contents are ignored by Git. Keep custom paths
+outside tracked source. Public weights are downloaded on first use; no paid API
+or private credential is needed.
+
+Run the separate real-model smoke test:
+
+```sh
+uv run --locked python scripts/semantic_smoke.py
+uv run --locked python scripts/semantic_smoke.py --offline
+```
+
+It checks ingestion, actual embeddings, indexing, idempotency, database reopening,
+and five sample queries, saving full results to
+`data/processed/semantic_smoke_report.json`. Ordinary `pytest` tests use fake
+encoders and local databases without network or model downloads. The recorded
+smoke results include an imperfect RAG ranking and weak out-of-corpus matches;
+they are not a formal quality benchmark.
+
+See [embeddings](docs/embeddings.md) for token limits, revision pinning, caching,
+settings, and compatibility; see [retrieval](docs/retrieval.md) for lifecycle,
+filters, failure recovery, and actual ranked results. Use `index --help` and
+`search --help` for all CLI overrides. If uv is outside PATH on this Windows
+machine, use `& "$env:LOCALAPPDATA\NexusRAG\tools\bin\uv.exe"` in place of `uv`.
 ## Configuration
 
 Optionally copy `.env.example` to `.env` using `Copy-Item .env.example .env`
@@ -162,6 +215,16 @@ Optionally copy `.env.example` to `.env` using `Copy-Item .env.example .env`
 | `NEXUS_RAG_PROCESSED_DATA_DIR` | `data/processed` | Output directory |
 | `NEXUS_RAG_CHUNK_SIZE` | `1000` | Positive maximum characters |
 | `NEXUS_RAG_CHUNK_OVERLAP` | `200` | Integer in `[0, chunk_size)` |
+| `NEXUS_RAG_EMBEDDING_MODEL_NAME` | `sentence-transformers/all-MiniLM-L6-v2` | Local embedding baseline |
+| `NEXUS_RAG_EMBEDDING_MODEL_REVISION` | `main` | Pin resolved SHA for reproducibility |
+| `NEXUS_RAG_EMBEDDING_DEVICE` | `cpu` | Installed backend is CPU-compatible |
+| `NEXUS_RAG_EMBEDDING_BATCH_SIZE` | `32` | Positive encoding/upsert batch size |
+| `NEXUS_RAG_MODEL_CACHE_DIR` | `.cache/nexus_rag/models` | Cached public artifacts |
+| `NEXUS_RAG_EMBEDDING_OFFLINE` | `false` | Restrict loading to cached files |
+| `NEXUS_RAG_QDRANT_PATH` | `<processed_data_dir>/qdrant` | Persistent local storage |
+| `NEXUS_RAG_QDRANT_COLLECTION_NAME` | `nexusrag` | Logical collection |
+| `NEXUS_RAG_RETRIEVAL_TOP_K` | `5` | Positive result limit |
+| `NEXUS_RAG_RETRIEVAL_SCORE_THRESHOLD` | unset | Optional finite cosine cutoff in `[-1, 1]` |
 
 CLI overrides take precedence over environment variables, then the working
 directory's `.env`, then defaults. The same settings can be constructed explicitly
@@ -191,8 +254,22 @@ NexusRAG/
 |   |   |-- chunking.py
 |   |   |-- pipeline.py
 |   |   `-- storage.py
-|   |-- embeddings/__init__.py
-|   |-- retrieval/__init__.py
+|   |-- embeddings/
+|   |   |-- __init__.py
+|   |   |-- __main__.py
+|   |   |-- base.py
+|   |   |-- encoder.py
+|   |   |-- chunks.py
+|   |   `-- indexing.py
+|   |-- retrieval/
+|   |   |-- __init__.py
+|   |   |-- __main__.py
+|   |   |-- models.py
+|   |   |-- vector_store.py
+|   |   |-- qdrant_store.py
+|   |   `-- dense_retriever.py
+|   |-- json_io.py
+|   |-- vector_cli.py
 |   |-- generation/__init__.py
 |   |-- agents/__init__.py
 |   |-- evaluation/__init__.py
@@ -209,12 +286,16 @@ NexusRAG/
 |   |-- test_loaders.py
 |   |-- test_normalization.py
 |   |-- test_chunking.py
-|   `-- test_ingestion_pipeline.py
+|   |-- test_ingestion_pipeline.py
+|   |-- test_semantic_retrieval.py
+|   `-- test_sentence_encoder.py
 |-- data/{raw,processed}/.gitkeep
 |-- experiments/.gitkeep
 |-- notebooks/.gitkeep
-|-- scripts/.gitkeep
-|-- docs/{architecture,ingestion}.md
+|-- scripts/
+|   |-- .gitkeep
+|   `-- semantic_smoke.py
+|-- docs/{architecture,ingestion,embeddings,retrieval}.md
 |-- .env.example
 |-- .gitignore
 |-- .python-version
@@ -226,26 +307,25 @@ NexusRAG/
 ```
 
 Application data remains untracked. Test fixtures are small, original documents
-separate from application data. Packages outside ingestion remain placeholders.
+separate from application data. Generation, agents, evaluation, and API packages remain placeholders.
 
 ## Limitations and roadmap
 
-Phase 2 performs character-based local ingestion only. There is no OCR, remote
-scraping, password handling, semantic chunking, model download, vector database,
-or LLM call. PDF layout, tables, formulas, and reading order depend on extraction
-quality. Code indentation survives normalization, but chunk boundaries may split
-code blocks. Processing is synchronous and holds extracted text/chunks in memory;
-resource limits and concurrent writers are not supported. Each output file is
-replaced atomically, but the pair is not a transaction.
+The baseline uses synchronous character-based ingestion, CPU sentence embeddings,
+and exact local dense cosine retrieval. There is no OCR, remote corpus ingestion,
+semantic/token-aware chunking, LLM generation, hybrid retrieval, reranking, or
+agent workflow. PDF extraction quality and model language/domain coverage limit
+results. Large corpora need future resource limits, efficient input validation,
+and index maintenance. Local Qdrant is single-client; old snapshots are retained.
 
 1. **Phase 1 complete:** packaging, settings, locking, tests, and tooling.
-2. **Phase 2 complete:** local loaders, normalization, provenance-aware chunks,
-   JSONL/report storage, sample documents, and CLI.
-3. **Phase 3 planned:** embedding generation, vector storage, baseline retrieval.
-4. **Later:** hybrid search, reranking, query routing, bounded agent correction,
-   grounded answers with citations, evaluation, interfaces, and deployment.
+2. **Phase 2 complete:** local document ingestion, provenance, chunking, and CLI.
+3. **Phase 3A complete:** validated embeddings, persistent Qdrant snapshots,
+   idempotent indexing, cosine retrieval, filters, and real-model demonstration.
+4. **Planned:** representative relevance evaluation, retrieval improvements,
+   grounded generation, bounded agents, interfaces, and deployment.
 
-No benchmark or RAG answer-quality claims are made.
+No answer correctness, confidence calibration, or benchmark claims are made.
 
 ## License
 

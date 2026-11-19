@@ -1,1 +1,1 @@
-"""Planned vector storage adapters, hybrid search, and reranking. Not implemented."""
+"""Persistent local cosine retrieval with original chunk provenance."""
