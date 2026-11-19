@@ -1,0 +1,5 @@
+Vector embeddings
+
+An embedding maps text to a numeric vector. Similarity search compares vectors to find candidate evidence.
+
+Unicode matters: café, naïve, Ελληνικά, 日本語, and x² + y² = r² should survive text processing.

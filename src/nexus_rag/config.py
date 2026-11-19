@@ -1,10 +1,18 @@
 """Typed application settings, loaded explicitly by application entry points."""
 
 from pathlib import Path
-from typing import Literal
+from typing import Literal, Self
 
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+def validate_chunk_parameters(chunk_size: int, chunk_overlap: int) -> None:
+    """Require integer sizes and a strictly positive forward step."""
+    if type(chunk_size) is not int or chunk_size <= 0:
+        raise ValueError("chunk_size must be a positive integer")
+    if type(chunk_overlap) is not int or not 0 <= chunk_overlap < chunk_size:
+        raise ValueError("chunk_overlap must satisfy 0 <= overlap < chunk_size")
 
 
 class Settings(BaseSettings):
@@ -26,3 +34,10 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"] = "INFO"
     raw_data_dir: Path = Path("data/raw")
     processed_data_dir: Path = Path("data/processed")
+    chunk_size: int = Field(default=1000, gt=0)
+    chunk_overlap: int = Field(default=200, ge=0)
+
+    @model_validator(mode="after")
+    def validate_chunking(self) -> Self:
+        validate_chunk_parameters(self.chunk_size, self.chunk_overlap)
+        return self

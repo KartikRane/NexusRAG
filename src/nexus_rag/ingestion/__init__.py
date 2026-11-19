@@ -1,4 +1,1 @@
-"""Planned document loading, normalization, chunking, and source metadata.
-
-Not implemented.
-"""
+"""Local document loading, normalization, chunking, and provenance export."""

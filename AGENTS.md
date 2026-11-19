@@ -2,7 +2,9 @@
 
 ## Scope and honesty
 
-- NexusRAG currently implements Phase 1 only: packaging, settings, and tooling.
+- NexusRAG implements Phase 1 foundations and Phase 2 local ingestion.
+- Ingestion supports PDF/Markdown/TXT, normalization, chunks, JSONL, and a CLI.
+- Embeddings, retrieval, generation, agents, API, and evaluation remain planned.
 - Follow the user's requested phase. Do not implement later milestones, install
   the entire proposed stack, or describe placeholders as working features.
 - Inspect existing code, documentation, Git status, and relevant configuration
@@ -55,3 +57,9 @@ Do not add `src` to `PYTHONPATH` to hide packaging errors.
 Keep README.md and docs/architecture.md consistent with implemented behavior.
 Explain material design decisions and report remaining limitations and exact
 validation outcomes. Do not claim a check passed unless it actually ran.
+
+For ingestion changes, preserve corpus-relative POSIX sources, deterministic IDs,
+one-based PDF pages, and zero-based half-open normalized character offsets.
+Test coverage, failure reports, CLI exit statuses, and repeated-run output stability.
+Use pypdf for extraction; do not introduce OCR or model dependencies prematurely.
+Preserve the working locked Pydantic versions unless an upgrade is required.
