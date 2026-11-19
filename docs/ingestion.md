@@ -200,8 +200,9 @@ and CLI execution. Fixtures are tracked separately from ignored generated data.
 ## Deferred work
 
 No OCR, web/remote ingestion, alternate text encodings, semantic splitting,
-embedding generation, retrieval, vector database, answer generation, agent graph,
+answer generation, agent graph,
 or benchmark evaluation is implemented. Large or hostile documents need future
 resource limits and isolation. Processing currently loads files and generated
-chunks into memory. The eventual real-world corpus and Phase 3 embedding model
+chunks into memory. Embedding generation and dense retrieval are implemented in Phase 3A; see
+[embeddings.md](embeddings.md) and [retrieval.md](retrieval.md). The real-world corpus
 will be selected separately.
