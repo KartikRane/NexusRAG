@@ -41,3 +41,26 @@ class Settings(BaseSettings):
     def validate_chunking(self) -> Self:
         validate_chunk_parameters(self.chunk_size, self.chunk_overlap)
         return self
+
+    embedding_model_name: str = Field(
+        default="sentence-transformers/all-MiniLM-L6-v2", min_length=1
+    )
+    embedding_model_revision: str = Field(default="main", min_length=1)
+    embedding_device: str = Field(
+        default="cpu", pattern=r"^(cpu|mps|cuda(?::[0-9]+)?)$"
+    )
+    embedding_batch_size: int = Field(default=32, gt=0)
+    model_cache_dir: Path = Path(".cache/nexus_rag/models")
+    embedding_offline: bool = False
+    qdrant_path: Path | None = None
+    qdrant_collection_name: str = Field(
+        default="nexusrag", pattern=r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$"
+    )
+    retrieval_top_k: int = Field(default=5, gt=0)
+    retrieval_score_threshold: float | None = Field(
+        default=None, ge=-1, le=1, allow_inf_nan=False
+    )
+
+    @property
+    def local_qdrant_path(self) -> Path:
+        return self.qdrant_path or self.processed_data_dir / "qdrant"

@@ -1,1 +1,1 @@
-"""Planned embedding model adapters and vector generation. Not implemented."""
+"""Lazy local sentence embeddings and verified snapshot indexing."""
