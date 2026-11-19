@@ -2,9 +2,10 @@
 
 ## Scope and honesty
 
-- NexusRAG implements Phase 1 foundations and Phase 2 local ingestion.
+- NexusRAG implements Phases 1, 2, and 3A: foundations, ingestion, dense retrieval.
 - Ingestion supports PDF/Markdown/TXT, normalization, chunks, JSONL, and a CLI.
-- Embeddings, retrieval, generation, agents, API, and evaluation remain planned.
+- Embeddings and local Qdrant cosine retrieval are implemented.
+- Generation, hybrid search, reranking, agents, API, and evaluation remain planned.
 - Follow the user's requested phase. Do not implement later milestones, install
   the entire proposed stack, or describe placeholders as working features.
 - Inspect existing code, documentation, Git status, and relevant configuration
@@ -61,5 +62,20 @@ validation outcomes. Do not claim a check passed unless it actually ran.
 For ingestion changes, preserve corpus-relative POSIX sources, deterministic IDs,
 one-based PDF pages, and zero-based half-open normalized character offsets.
 Test coverage, failure reports, CLI exit statuses, and repeated-run output stability.
-Use pypdf for extraction; do not introduce OCR or model dependencies prematurely.
+Use pypdf for extraction; OCR requires a separately scoped phase.
 Preserve the working locked Pydantic versions unless an upgrade is required.
+
+For dense indexing/retrieval changes:
+- Keep ordinary tests offline with deterministic fake encoders and local Qdrant.
+- Never load/download a model at import time or enable remote custom model code.
+- Count special tokens and fail oversized inputs rather than silently truncating.
+- Keep CPU PyTorch sources and existing Pydantic locks unless a change is needed.
+- Preserve full DocumentChunk payloads and deterministic UUIDv5 point IDs.
+- Validate corpus, actual model revision, dimensions, encoding identity, and Cosine
+  configuration. Never mix incompatible embeddings in an active collection.
+- Require explicit rebuilds for changed/incomplete indexes. Create fresh snapshots,
+  retain old collections, and publish ready state only after exact verification.
+- Never silently delete collections or expose building/failed states as searchable.
+- Use the opt-in real-model command `uv run --locked python scripts/semantic_smoke.py`
+  separately; it downloads weights on first use. Report actual scores honestly.
+- Keep docs/embeddings.md and docs/retrieval.md aligned with current behavior.
