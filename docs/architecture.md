@@ -5,8 +5,10 @@
 Phase 1 provides packaging, settings, locking, tests, and tooling. Phase 2 ingests
 local PDF/Markdown/TXT into normalized, provenance-rich chunks. Phase 3A generates
 local dense sentence embeddings, persists verified Qdrant snapshots, and returns
-ranked chunks with cosine scores. No answer generation, hybrid retrieval,
-reranking, agents, API, frontend, or formal evaluation is implemented.
+ranked chunks with cosine scores. Phase 3B adds stateless baseline generation
+through LangChain and local Ollama. Hybrid retrieval,
+reranking, agents, API, frontend, and formal evaluation remain unimplemented.
+Baseline generation is mock-verified; real Ollama execution is blocked here.
 
 ```mermaid
 flowchart TD
@@ -24,6 +26,12 @@ flowchart TD
     QE --> SEARCH[Cosine search]
     DB --> SEARCH
     SEARCH --> RESULT[Ranked original chunks + scores]
+    RESULT --> CONTEXT[Whole-block context budget and versioned prompt]
+    CONTEXT -->|No evidence| ABSTAIN[No-call abstention]
+    CONTEXT --> LLM[Lazy ChatOllama JSON-schema generation]
+    LLM --> CITE[Validate IDs and resolve original sources]
+    CITE --> ANSWER[Answer or model abstention]
+    LLM -->|Operational failure| ERROR[Explicit failure, no fake fallback]
 ```
 
 ## Module boundaries
@@ -42,11 +50,18 @@ flowchart TD
 | `retrieval/dense_retriever` | Query validation, compatibility guards, ranked chunk results |
 | `json_io` | Shared atomic JSON writing for index metadata/reports |
 | `vector_cli`, module `__main__` files | CLI options, settings construction, presentation, exit codes |
+| `generation/models`, `base` | Model/application results, provider/retriever protocols, explicit failures |
+| `generation/context`, `prompts` | Ranked deduplication, approximate whole-block budget, versioned LangChain messages |
+| `generation/ollama_provider` | Lazy structured ChatOllama calls, actual usage, transport errors, tracing disabled |
+| `generation/citations` | ID/marker integrity and application-owned citation resolution |
+| `generation/pipeline` | Stateless orchestration, no-call abstention, timing, resource cleanup |
 
 Core modules do not depend on CLI parsing or future HTTP/frontend layers.
 Sentence Transformers and Qdrant remain localized adapters. Protocols allow fake
 encoders in offline tests without introducing a dependency-injection framework.
-Imports do not initialize models or contact external services.
+Imports do not initialize models or contact external services. LangChain is used
+for generation prompts/model invocation/structured output; ingestion and Qdrant
+retrieval retain their custom implementations.
 
 ## Provenance and identity
 
@@ -74,18 +89,39 @@ Application data, default Qdrant storage, and model caches are ignored by Git.
 All ordinary tests use original fixtures and deterministic fake embeddings with
 local databases. `scripts/semantic_smoke.py` is a separate opt-in real-model test
 and records actual results; it is not a formal retrieval benchmark.
+`scripts/baseline_rag_smoke.py` separately checks the local Ollama runtime and
+records six real attempts when available, or explicit blocked/null results when
+unavailable. No LLM model is pulled automatically.
 
 ## Planned boundaries
 
 | Planned capability | Intended owner |
 | --- | --- |
 | Hybrid search and reranking | `retrieval` |
-| Evidence-grounded answers and citations | `generation` |
+| Semantic faithfulness and answer quality evaluation | `evaluation` |
 | Stateful routing, grading, bounded correction | `agents` |
 | Reproducible retrieval/answer quality measurement | `evaluation` |
 | Application interfaces | `api` and a later frontend |
 
 Later workflows may retrieve, grade evidence, generate answers, and retry with a
-bounded budget. These workflows and dependencies remain out of Phase 3A scope.
+bounded budget. Advanced workflows and their dependencies remain out of the implemented baseline scope.
 The current local implementation is synchronous, single-writer, and intended as
 a transparent baseline rather than a production serving deployment.
+
+## Generation contracts and verification
+
+A model returns only status, answer text, and request-local evidence IDs. It does
+not supply trusted source paths/pages. Application code validates markers against
+included evidence, normalizes duplicates, and resolves source metadata. Citation
+integrity is not semantic faithfulness. Empty/filtered/budget-empty context skips
+the LLM; a runtime/parsing/citation error is operational_error, not abstention.
+
+The generator budget estimates UTF-8 bytes plus framing/schema overhead and
+output reservation; it is explicitly approximate. System instructions, user
+questions, and untrusted evidence are distinct LangChain messages. This is a
+specific defense mechanism, not proof of universal injection resistance.
+
+Generation model/settings do not change the embedding identity or invalidate a
+compatible vector index. External tracing is disabled for generation calls. The
+current runtime is unavailable; see [generation.md](generation.md) for implemented
+contracts and [baseline_rag.md](baseline_rag.md) for observed setup/verification.

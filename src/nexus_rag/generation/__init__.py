@@ -1,1 +1,1 @@
-"""Planned grounded answer generation and citation formatting. Not implemented."""
+"""Stateless baseline RAG with local structured generation and citation integrity."""

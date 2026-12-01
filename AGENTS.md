@@ -2,10 +2,11 @@
 
 ## Scope and honesty
 
-- NexusRAG implements Phases 1, 2, and 3A: foundations, ingestion, dense retrieval.
+- NexusRAG implements Phases 1, 2, 3A, and 3B: foundations through baseline RAG.
 - Ingestion supports PDF/Markdown/TXT, normalization, chunks, JSONL, and a CLI.
 - Embeddings and local Qdrant cosine retrieval are implemented.
-- Generation, hybrid search, reranking, agents, API, and evaluation remain planned.
+- Baseline generation is implemented and mock-verified; live Ollama needs setup.
+- Hybrid search, reranking, agents, API, and evaluation remain planned.
 - Follow the user's requested phase. Do not implement later milestones, install
   the entire proposed stack, or describe placeholders as working features.
 - Inspect existing code, documentation, Git status, and relevant configuration
@@ -45,7 +46,7 @@ Run from the repository root after relevant changes:
 
 ```sh
 uv sync --locked
-uv run --locked pytest
+uv run --locked python -m pytest
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 ```
@@ -79,3 +80,23 @@ For dense indexing/retrieval changes:
 - Use the opt-in real-model command `uv run --locked python scripts/semantic_smoke.py`
   separately; it downloads weights on first use. Report actual scores honestly.
 - Keep docs/embeddings.md and docs/retrieval.md aligned with current behavior.
+
+For baseline generation changes:
+- Reuse DenseRetriever and RetrievedChunk; do not replace retrieval with wrappers.
+- Use lazy ChatOllama, versioned LangChain prompts, and structured ModelAnswer.
+- Keep system rules, questions, and untrusted evidence separate. Never re-template
+  document content or claim prompts provide universal injection resistance.
+- Budget full messages, schema overhead, and output reservation. Estimates are
+  explicitly approximate; do not report them as actual generation token usage.
+- Keep whole evidence blocks, deduplicate IDs, and record exclusions.
+- Resolve citations from included evidence in application code. Reject unknown,
+  missing, or inconsistent IDs. Citation integrity is not semantic faithfulness.
+- Empty/filtered/budget-empty context abstains without generation. Operational
+  failures must remain distinct from insufficient evidence; never fall back to mocks.
+- Disable external tracing for generation calls. Do not install Ollama, pull large
+  models, use paid APIs, or change security policy without the required authorization.
+- Ordinary tests use fake LLMs and local/mock transports; no runtime is required.
+- The opt-in `scripts/baseline_rag_smoke.py` preserves every case and writes a
+  blocked report with null results when Ollama is absent. Never fabricate answers.
+- Keep docs/generation.md, docs/baseline_rag.md, README, and architecture accurate.
+- On this Windows setup use `python -m pytest` if the executable launcher is blocked.

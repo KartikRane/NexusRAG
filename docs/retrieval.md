@@ -158,3 +158,6 @@ in-memory input lists, full point-set checks, and per-query corpus revalidation
 are deliberate baseline trade-offs. Future work can evaluate token-aware chunking,
 more suitable embedding models, relevance datasets, and index maintenance before
 adding later retrieval strategies.
+
+Baseline generation is implemented separately in Phase 3B; see
+[generation.md](generation.md). Live Ollama verification requires local setup.

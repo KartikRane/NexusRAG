@@ -139,7 +139,7 @@ verification uses the actual installed versions and real local inference.
 ## Tests and opt-in real-model demonstration
 
 ```sh
-uv run --locked pytest
+uv run --locked python -m pytest
 uv run --locked python scripts/semantic_smoke.py
 uv run --locked python scripts/semantic_smoke.py --offline
 ```
@@ -151,3 +151,6 @@ uses actual MiniLM embeddings, checks repeated indexing, reopens the database,
 and runs all five sample questions. It writes full actual output to
 `data/processed/semantic_smoke_report.json`. These are functional smoke results,
 not a retrieval benchmark. See [retrieval.md](retrieval.md) for actual rankings.
+
+Baseline generation is implemented separately in Phase 3B; see
+[generation.md](generation.md). Live Ollama verification requires local setup.

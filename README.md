@@ -4,11 +4,13 @@ NexusRAG is an open-source AI engineering project for adaptive agentic
 Retrieval-Augmented Generation (RAG) over technical documents, research papers,
 and software documentation.
 
-**Implemented: Phases 1, 2, and 3A.** NexusRAG ingests local PDF/Markdown/TXT,
-preserves document provenance, generates validated dense sentence embeddings,
-and searches a persistent local Qdrant index. Results are ranked source chunks
-with cosine scores. LLM answer generation, hybrid search, reranking, agents,
-evaluation, API, and frontend remain planned.
+**Implemented: Phases 1, 2, 3A, and baseline Phase 3B.** NexusRAG ingests local
+documents, preserves provenance, indexes dense embeddings in local Qdrant, and
+orchestrates evidence-grounded structured generation through LangChain/ChatOllama.
+Citation integrity, abstention, context budgeting, and operational failures are
+tested offline. **Live LLM verification is blocked here because Ollama is absent.**
+No LLM answers or generation performance are claimed. Hybrid search, reranking,
+agents, evaluation, API, and frontend remain planned.
 
 ## Problem statement
 
@@ -17,7 +19,7 @@ heterogeneous files. A useful question-answering system needs relevant evidence,
 traceable answers, and explicit handling of retrieval failures. NexusRAG will
 explore these challenges with reproducible processing and evaluation rather than
 unsupported performance claims. The ingestion layer establishes provenance needed for
-future citations; retrieval selects chunks but does not answer questions.
+citations. The baseline generation layer builds on this evidence contract.
 
 ## Architecture
 
@@ -32,7 +34,10 @@ flowchart LR
     F --> H[ingestion_report.json]
     G --> I[Validated dense embeddings]
     I --> J[Local Qdrant cosine retrieval]
-    J -. Planned .-> K[Agent orchestration and grounded answers]
+    J --> K[Whole-block context budget + versioned prompt]
+    K --> L[Local Ollama structured generation]
+    L --> M[Citation validation + answer / abstention]
+    M -. Planned .-> N[Advanced retrieval and agents]
 ```
 
 See [architecture](docs/architecture.md) for system boundaries and
@@ -46,7 +51,9 @@ See [architecture](docs/architecture.md) for system boundaries and
 | Pydantic, Pydantic Settings | Typed records and application configuration | Implemented |
 | pypdf | Page-aware PDF text extraction | Implemented |
 | Pytest, Ruff | Offline tests, linting, formatting | Implemented |
-| LangChain, LangGraph | Integrations and stateful orchestration | Planned |
+| LangChain Core, LangChain Ollama | Prompts, structured generation integration | Implemented; mock HTTP verified |
+| Ollama + local Qwen2.5 | Generation runtime/model | Setup required here; live answers unverified |
+| LangGraph | Stateful orchestration | Planned |
 | Qdrant Client | Persistent local cosine search | Implemented |
 | Hugging Face, Sentence Transformers | Cached local sentence embeddings | Implemented |
 | CPU PyTorch, NumPy | Inference and vector validation | Implemented |
@@ -55,7 +62,9 @@ See [architecture](docs/architecture.md) for system boundaries and
 | Docker, Docker Compose, GitHub Actions | Deployment and CI | Planned |
 
 Pydantic, Pydantic Settings, pypdf, NumPy, CPU PyTorch, Sentence Transformers,
-Transformers, Hugging Face Hub, and Qdrant Client support the implemented runtime.
+Transformers, Hugging Face Hub, Qdrant Client, LangChain Core, and LangChain Ollama
+support the implemented Python runtime. Ollama itself and its model are separate
+manual setup steps.
 Pytest and Ruff remain development dependencies; uv locks exact versions.
 
 ## Development setup
@@ -66,7 +75,7 @@ from the repository root on Windows, macOS, or Linux:
 ```sh
 uv python install 3.12
 uv sync --locked
-uv run --locked pytest
+uv run --locked python -m pytest
 uv run --locked ruff check .
 uv run --locked ruff format --check .
 uv run --locked python -m nexus_rag.ingestion --help
@@ -201,6 +210,47 @@ settings, and compatibility; see [retrieval](docs/retrieval.md) for lifecycle,
 filters, failure recovery, and actual ranked results. Use `index --help` and
 `search --help` for all CLI overrides. If uv is outside PATH on this Windows
 machine, use `& "$env:LOCALAPPDATA\NexusRAG\tools\bin\uv.exe"` in place of `uv`.
+## Run baseline question answering
+
+After manually installing/starting Ollama and approving a local model download:
+
+```sh
+ollama pull qwen2.5:1.5b-instruct
+uv run --locked python -m nexus_rag.generation ask --query "What is retrieval-augmented generation?" --offline
+uv run --locked python -m nexus_rag.generation ask --query "What is an agent?" --top-k 3 --model qwen2.5:1.5b-instruct --json --offline
+uv run --locked python scripts/baseline_rag_smoke.py --offline
+```
+
+The pull is approximately 986 MB and has **not** been executed here. The Python
+client package does not install Ollama or model weights. See the exact Windows
+and Linux setup guidance in [baseline_rag.md](docs/baseline_rag.md).
+
+The six-case smoke command writes `data/processed/baseline_rag_report.json`.
+Currently it reports `verification=blocked`, all cases not executed, null answers,
+and null per-question generation timings/usage because localhost:11434 is
+unreachable. It never substitutes fake answers. Ordinary tests require no server,
+model download, internet, or GPU. On this Windows setup use `python -m pytest`
+because Application Control blocked the pytest.exe launcher; no policy changes
+are needed for the standard Python module command.
+
+The pipeline reuses DenseRetriever and preserves its index consistency checks.
+It selects complete deduplicated evidence blocks, builds separate system/question/
+untrusted-context messages, requests a Pydantic structured answer, and resolves
+citations in application code. Empty or fully excluded context abstains without
+an LLM call. Network/parsing/citation failures are operational errors, not
+insufficient-evidence answers.
+
+Generator tokenization is not available: context estimates use conservative UTF-8
+byte units plus framing/schema allowances and output reservation, explicitly
+separate from actual token usage. A valid `[E1]` citation proves identifier
+integrity, not semantic support. Prompts and JSON separation are safeguards, not
+universal protection from hallucination or prompt injection.
+
+See [generation.md](docs/generation.md) for the model/provider contract, prompt,
+budgeting, structured schema, citations, settings, and limitations. The existing
+[five-query semantic experiment](docs/retrieval.md) is preserved. The new
+version-controlled six-case dataset adds answerability/supporting facts and a
+false-premise question; it is a smoke fixture, not a benchmark.
 ## Configuration
 
 Optionally copy `.env.example` to `.env` using `Copy-Item .env.example .env`
@@ -225,6 +275,14 @@ Optionally copy `.env.example` to `.env` using `Copy-Item .env.example .env`
 | `NEXUS_RAG_QDRANT_COLLECTION_NAME` | `nexusrag` | Logical collection |
 | `NEXUS_RAG_RETRIEVAL_TOP_K` | `5` | Positive result limit |
 | `NEXUS_RAG_RETRIEVAL_SCORE_THRESHOLD` | unset | Optional finite cosine cutoff in `[-1, 1]` |
+| `NEXUS_RAG_LLM_PROVIDER` | `ollama` | Implemented local provider |
+| `NEXUS_RAG_LLM_MODEL` | `qwen2.5:1.5b-instruct` | Configured generation model |
+| `NEXUS_RAG_OLLAMA_BASE_URL` | `http://localhost:11434` | Runtime origin, no credentials |
+| `NEXUS_RAG_LLM_TEMPERATURE` | `0` | Finite value in `[0, 2]` |
+| `NEXUS_RAG_LLM_REQUEST_TIMEOUT` | `120` | Positive HTTP timeout, seconds |
+| `NEXUS_RAG_LLM_CONTEXT_WINDOW` | `8192` | Requested generator window |
+| `NEXUS_RAG_LLM_CONTEXT_BUDGET` | `3000` | Approximate evidence units |
+| `NEXUS_RAG_LLM_MAX_OUTPUT_TOKENS` | `512` | Reserved/requested output limit |
 
 CLI overrides take precedence over environment variables, then the working
 directory's `.env`, then defaults. The same settings can be constructed explicitly
@@ -270,11 +328,21 @@ NexusRAG/
 |   |   `-- dense_retriever.py
 |   |-- json_io.py
 |   |-- vector_cli.py
-|   |-- generation/__init__.py
+|   |-- generation/
+|   |   |-- __init__.py
+|   |   |-- __main__.py
+|   |   |-- base.py
+|   |   |-- models.py
+|   |   |-- prompts.py
+|   |   |-- context.py
+|   |   |-- citations.py
+|   |   |-- ollama_provider.py
+|   |   `-- pipeline.py
 |   |-- agents/__init__.py
 |   |-- evaluation/__init__.py
 |   `-- api/__init__.py
 |-- tests/
+|   |-- fixtures/baseline_rag_cases.json
 |   |-- fixtures/documents/
 |   |   |-- agents.pdf
 |   |   |-- rag.md
@@ -288,14 +356,17 @@ NexusRAG/
 |   |-- test_chunking.py
 |   |-- test_ingestion_pipeline.py
 |   |-- test_semantic_retrieval.py
-|   `-- test_sentence_encoder.py
+|   |-- test_sentence_encoder.py
+|   `-- test_generation.py
 |-- data/{raw,processed}/.gitkeep
 |-- experiments/.gitkeep
 |-- notebooks/.gitkeep
 |-- scripts/
 |   |-- .gitkeep
-|   `-- semantic_smoke.py
+|   |-- semantic_smoke.py
+|   `-- baseline_rag_smoke.py
 |-- docs/{architecture,ingestion,embeddings,retrieval}.md
+|-- docs/{generation,baseline_rag}.md
 |-- .env.example
 |-- .gitignore
 |-- .python-version
@@ -307,13 +378,13 @@ NexusRAG/
 ```
 
 Application data remains untracked. Test fixtures are small, original documents
-separate from application data. Generation, agents, evaluation, and API packages remain placeholders.
+separate from application data. Agents, evaluation, and API packages remain placeholders.
 
 ## Limitations and roadmap
 
 The baseline uses synchronous character-based ingestion, CPU sentence embeddings,
 and exact local dense cosine retrieval. There is no OCR, remote corpus ingestion,
-semantic/token-aware chunking, LLM generation, hybrid retrieval, reranking, or
+semantic/token-aware chunking, hybrid retrieval, reranking, or
 agent workflow. PDF extraction quality and model language/domain coverage limit
 results. Large corpora need future resource limits, efficient input validation,
 and index maintenance. Local Qdrant is single-client; old snapshots are retained.
@@ -322,8 +393,10 @@ and index maintenance. Local Qdrant is single-client; old snapshots are retained
 2. **Phase 2 complete:** local document ingestion, provenance, chunking, and CLI.
 3. **Phase 3A complete:** validated embeddings, persistent Qdrant snapshots,
    idempotent indexing, cosine retrieval, filters, and real-model demonstration.
-4. **Planned:** representative relevance evaluation, retrieval improvements,
-   grounded generation, bounded agents, interfaces, and deployment.
+4. **Phase 3B implemented, live verification pending:** local structured generation,
+   context budgeting, citations, abstention, CLI, and opt-in six-case report.
+5. **Planned:** representative relevance evaluation, retrieval improvements,
+   bounded agents, interfaces, and deployment.
 
 No answer correctness, confidence calibration, or benchmark claims are made.
 

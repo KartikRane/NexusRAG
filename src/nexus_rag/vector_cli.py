@@ -42,6 +42,13 @@ def vector_settings(
         "collection": "qdrant_collection_name",
         "top_k": "retrieval_top_k",
         "score_threshold": "retrieval_score_threshold",
+        "llm_model": "llm_model",
+        "ollama_base_url": "ollama_base_url",
+        "llm_temperature": "llm_temperature",
+        "llm_request_timeout": "llm_request_timeout",
+        "llm_context_window": "llm_context_window",
+        "llm_context_budget": "llm_context_budget",
+        "llm_max_output_tokens": "llm_max_output_tokens",
     }
     overrides = {
         setting: getattr(args, argument)

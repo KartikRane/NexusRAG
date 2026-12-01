@@ -20,6 +20,8 @@ dependencies = [
     "huggingface-hub>=0.34,<1",
     "torch>=2.8,<3",
     "qdrant-client>=1.15,<2",
+    "langchain-core>=1,<2",
+    "langchain-ollama>=1,<2",
 ]
 
 [dependency-groups]

@@ -1,0 +1,47 @@
+[
+  {
+    "id": "rag_definition",
+    "question": "What is retrieval-augmented generation?",
+    "expected_answerability": true,
+    "relevant_sources": ["rag.md"],
+    "expected_supporting_facts": ["RAG retrieves evidence before generating an answer.", "Source identifiers enable tracing claims to documents."]
+  },
+  {
+    "id": "vector_embeddings",
+    "question": "How do vector embeddings work?",
+    "expected_answerability": true,
+    "relevant_sources": ["nested/embeddings.txt"],
+    "expected_supporting_facts": ["Embeddings map text to numeric vectors.", "Similarity search compares vectors to find candidate evidence."]
+  },
+  {
+    "id": "agent_role",
+    "question": "What is the role of an AI agent?",
+    "expected_answerability": true,
+    "relevant_sources": ["agents.pdf"],
+    "relevant_pages": [1],
+    "expected_supporting_facts": ["An agent coordinates tools and tracks workflow state."]
+  },
+  {
+    "id": "mcp_definition",
+    "question": "What is the Model Context Protocol?",
+    "expected_answerability": true,
+    "relevant_sources": ["rag.md"],
+    "expected_supporting_facts": ["MCP provides a common interface for tools and resources."]
+  },
+  {
+    "id": "out_of_corpus",
+    "question": "How does photosynthesis work?",
+    "expected_answerability": false,
+    "relevant_sources": [],
+    "expected_supporting_facts": [],
+    "expected_behavior": "Abstain; the corpus has no supporting photosynthesis facts."
+  },
+  {
+    "id": "mcp_false_premise",
+    "question": "How does MCP guarantee the quality of retrieved evidence?",
+    "expected_answerability": true,
+    "relevant_sources": ["rag.md"],
+    "expected_supporting_facts": ["Tool access does not guarantee evidence quality."],
+    "expected_behavior": "Correct the false premise with a citation; do not invent a guarantee. A grounded premise correction counts as answerable."
+  }
+]
