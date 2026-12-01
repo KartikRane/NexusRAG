@@ -9,7 +9,7 @@ documents, preserves provenance, indexes dense embeddings in local Qdrant, and
 orchestrates evidence-grounded structured generation through LangChain/ChatOllama.
 Citation integrity, abstention, context budgeting, and operational failures are
 tested offline. **Live LLM verification is blocked here because Ollama is absent.**
-No LLM answers or generation performance are claimed. Hybrid search, reranking,
+Phase 3C rechecked the environment and remains blocked; no LLM answers or generation performance are claimed. Hybrid search, reranking,
 agents, evaluation, API, and frontend remain planned.
 
 ## Problem statement
@@ -233,6 +233,12 @@ model download, internet, or GPU. On this Windows setup use `python -m pytest`
 because Application Control blocked the pytest.exe launcher; no policy changes
 are needed for the standard Python module command.
 
+Phase 3C adds reproducibility metadata to this report: prompt version, retrieval
+configuration, corpus fingerprint, package versions, and saved index information.
+Saved index metadata is explicitly not a fresh model/database verification.
+Blocked cases retain null results, unevaluated citation checks, and unperformed
+grounding reviews. See the [Phase 3C Windows setup and findings](docs/baseline_rag.md#phase-3c-runtime-recheck-and-reporting-stabilization)
+before attempting live validation. No installation or model pull has been performed.
 The pipeline reuses DenseRetriever and preserves its index consistency checks.
 It selects complete deduplicated evidence blocks, builds separate system/question/
 untrusted-context messages, requests a Pydantic structured answer, and resolves

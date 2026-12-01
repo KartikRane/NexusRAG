@@ -21,6 +21,83 @@ All answers, per-question latencies, and usage are null. There are no actual LLM
 answers to manually review and no generated citation/quality claims to report.
 The report records the measured runtime preflight duration separately.
 
+## Phase 3C runtime recheck and reporting stabilization
+
+The Phase 3C inspection again found no Ollama executable on PATH or in the usual
+Windows user/Program Files locations, no Ollama process, and no reachable API at
+`http://localhost:11434`. Per the phase instructions, real inference verification
+stopped. No runtime was installed, no weights were downloaded, and no Windows
+security settings were changed. No standalone inference, structured real-model
+response, six-case generation, or manual answer-grounding review was possible.
+
+At this inspection system RAM was 15.7 GiB total with 2.97 GiB free. NVIDIA SMI
+reported an RTX 3050 Laptop GPU with 6144 MiB total, 5811 MiB free, 0% utilization,
+and driver 576.93. These are inspection snapshots, not evidence that an LLM used
+GPU acceleration. The earlier hardware table records the previous observation.
+
+The existing smoke report omitted several requested reproducibility fields. Its
+reporting was extended without changing prompts, retrieval, generation, or
+citation validation. The refreshed report now records:
+
+- Prompt version, retrieval settings, configured embedding model/revision/device,
+  package versions, and the current processed-corpus fingerprint when readable.
+- Saved index manifest and embedding revision, explicitly labeled historical and
+  **not reverified in this run**. Merely reading a ready manifest is not a fresh
+  database/model compatibility verification. Successful indexing marks its own
+  verification separately when the runtime is available.
+- Explicit error codes, per-case citation-check and manual-grounding-review states,
+  and timing statistics derived only from measured attempts. No-call abstentions
+  are excluded from generation-attempt timing averages.
+
+For this blocked run all six cases remain `not_executed`; answers and per-question
+latencies/usage remain null, citation checks are `not_evaluated`, and grounding
+reviews are `not_performed`. There are zero generation attempts and no observed
+model-quality conclusions. These reporting paths have offline regression tests.
+The original five-query semantic retrieval experiment remains unchanged.
+
+### Specific Windows setup steps (manual, not executed)
+
+1. Download the installer from [Ollama for Windows](https://ollama.com/download/windows)
+   and run it using its default per-user installation. The official
+   [Windows instructions](https://docs.ollama.com/windows) state administrator
+   rights are not required. This step requires the user's installation decision.
+2. Open a new PowerShell window so the installer-added PATH is available:
+
+```powershell
+Get-Command ollama
+ollama --version
+Invoke-RestMethod http://localhost:11434/api/version
+```
+
+If the desktop application is not already serving the API, run `ollama serve`
+in a separate terminal and leave it running. If PATH has not refreshed, the
+usual executable is `$env:LOCALAPPDATA\Programs\Ollama\ollama.exe`.
+
+3. After explicitly approving the approximately 986 MB model download:
+
+```powershell
+ollama pull qwen2.5:1.5b-instruct
+ollama list
+ollama run qwen2.5:1.5b-instruct "Reply with READY."
+ollama ps
+nvidia-smi
+```
+
+Inspect loaded-model/runtime information rather than assuming GPU acceleration.
+Ollama's own runtime is independent of CPU-only PyTorch embeddings.
+
+4. From the repository root, execute the existing real structured RAG workflow:
+
+```powershell
+& "$env:LOCALAPPDATA\NexusRAG\tools\bin\uv.exe" run --locked python scripts/baseline_rag_smoke.py --offline
+& "$env:LOCALAPPDATA\NexusRAG\tools\bin\uv.exe" run --locked python -m nexus_rag.generation ask --query "What is retrieval-augmented generation?" --offline --json
+```
+
+The smoke command uses ChatOllama's JSON-schema integration and preserves all six
+results and failures. Review every actual answer against the cited chunk text,
+especially photosynthesis abstention and the MCP guarantee's false premise.
+Citation integrity is not semantic faithfulness. Do not start Phase 4 or label
+the live baseline verified until these real execution and review steps complete.
 ## Hardware assessment
 
 | Item | Observed value |

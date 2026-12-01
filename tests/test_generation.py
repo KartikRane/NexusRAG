@@ -597,3 +597,101 @@ def test_conflicting_duplicate_payloads_are_rejected():
     changed.chunk.content = changed.chunk.content.upper()
     with pytest.raises(ValueError, match="Conflicting"):
         build_context("question", [first, changed], Settings())
+
+
+def test_blocked_smoke_report_captures_metadata_without_claiming_live_verification(
+    tmp_path, monkeypatch
+):
+    import runpy
+
+    from tests.test_semantic_retrieval import FakeEncoder
+
+    from nexus_rag.embeddings.chunks import read_chunks
+    from nexus_rag.embeddings.indexing import index_chunks
+    from nexus_rag.generation.prompts import PROMPT_VERSION
+    from nexus_rag.ingestion.pipeline import ingest
+
+    processed = tmp_path / "processed"
+    settings = Settings(
+        raw_data_dir=Path(__file__).parent / "fixtures" / "documents",
+        processed_data_dir=processed,
+    )
+    assert not ingest(settings).has_errors
+    indexed = index_chunks(settings, encoder=FakeEncoder())
+    manifest_path = settings.local_qdrant_path / ".nexusrag" / "nexusrag.json"
+    original_manifest = manifest_path.read_bytes()
+    namespace = runpy.run_path(
+        str(Path(__file__).parents[1] / "scripts" / "baseline_rag_smoke.py")
+    )
+    main = namespace["main"]
+    monkeypatch.setitem(
+        main.__globals__,
+        "check_ollama",
+        lambda settings: {
+            "available": False,
+            "error_code": "ollama_unavailable",
+            "message": "Synthetic unavailable runtime",
+            "model_digest": None,
+        },
+    )
+    assert main(["--processed-dir", str(processed)]) == 2
+    report = json.loads(
+        (processed / "baseline_rag_report.json").read_text(encoding="utf-8")
+    )
+    metadata = report["reproducibility"]
+    assert metadata["prompt_version"] == PROMPT_VERSION
+    assert (
+        metadata["corpus_fingerprint"]
+        == read_chunks(processed / "chunks.jsonl").fingerprint
+    )
+    assert metadata["retrieval_configuration"]["score_threshold"] is None
+    assert metadata["active_index_verification"] == "not_performed"
+    saved = metadata["saved_index_metadata"]
+    assert "not reverified" in saved["observation"]
+    assert (
+        saved["manifest"]["embedding"]["resolved_revision"]
+        == FakeEncoder().spec.resolved_revision
+    )
+    assert saved["manifest"]["physical_collection"] == indexed.physical_collection
+    assert manifest_path.read_bytes() == original_manifest
+    assert report["errors"] == ["ollama_unavailable"]
+    assert report["timing_statistics"]["executed_cases"] == 0
+    assert report["timing_statistics"]["mean_generation_latency_seconds"] is None
+    assert all(case["citation_check"] == "not_evaluated" for case in report["cases"])
+    assert all(case["grounding_review"] == "not_performed" for case in report["cases"])
+
+
+def test_smoke_timing_statistics_exclude_skipped_generation(tmp_path):
+    import runpy
+
+    namespace = runpy.run_path(
+        str(Path(__file__).parents[1] / "scripts" / "baseline_rag_smoke.py")
+    )
+    report = namespace["SmokeReport"](
+        llm_configuration={},
+        cases=[
+            {
+                "execution_status": "completed",
+                "result": {"generation_attempted": False},
+                "generation_latency_seconds": 0.0,
+                "total_latency_seconds": 0.1,
+            },
+            {
+                "execution_status": "completed",
+                "result": {"generation_attempted": True},
+                "generation_latency_seconds": 2.0,
+                "total_latency_seconds": 3.0,
+            },
+            {
+                "execution_status": "not_executed",
+                "result": None,
+                "generation_latency_seconds": None,
+                "total_latency_seconds": None,
+            },
+        ],
+    )
+    namespace["write_report"](tmp_path / "report.json", report)
+    assert report.timing_statistics["executed_cases"] == 2
+    assert report.timing_statistics["generation_attempts"] == 1
+    assert report.timing_statistics["mean_generation_latency_seconds"] == 2
+    assert report.timing_statistics["mean_total_latency_seconds"] == pytest.approx(1.55)
